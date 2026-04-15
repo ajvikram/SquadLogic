@@ -1,5 +1,17 @@
 # SquadLogic
 
+[![Build](https://github.com/ajvikram/SquadLogic/actions/workflows/build.yml/badge.svg)](https://github.com/ajvikram/SquadLogic/actions/workflows/build.yml)
+[![Release](https://github.com/ajvikram/SquadLogic/actions/workflows/release.yml/badge.svg)](https://github.com/ajvikram/SquadLogic/actions/workflows/release.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
+[![Go Version](https://img.shields.io/badge/Go-1.24-00ADD8?logo=go&logoColor=white)](https://go.dev/)
+[![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-blue)](https://github.com/ajvikram/SquadLogic/releases)
+[![Security: AES-256-GCM Vault](https://img.shields.io/badge/Vault-AES--256--GCM-brightgreen?logo=shield)](https://github.com/ajvikram/SquadLogic)
+[![Auth: OIDC/SSO](https://img.shields.io/badge/Auth-OIDC%2FSSO-brightgreen?logo=openid)](https://github.com/ajvikram/SquadLogic)
+[![TLS: mTLS + Auto-Rotation](https://img.shields.io/badge/TLS-mTLS%20%2B%20Auto--Rotation-brightgreen?logo=letsencrypt)](https://github.com/ajvikram/SquadLogic)
+[![Audit: JSONL Trail](https://img.shields.io/badge/Audit-Append--Only%20JSONL-brightgreen?logo=files)](https://github.com/ajvikram/SquadLogic)
+[![Risk: 3-Tier Classification](https://img.shields.io/badge/Risk-3--Tier%20Classification-brightgreen?logo=checkmarx)](https://github.com/ajvikram/SquadLogic)
+[![Safety: Approval Gates + Kill Switch](https://img.shields.io/badge/Safety-Approval%20Gates%20%2B%20Kill%20Switch-brightgreen?logo=statuspage)](https://github.com/ajvikram/SquadLogic)
+
 Multi-agent desktop application for QA & DevOps automation. Built with Go + Wails v2 (Svelte/TypeScript frontend).
 
 ## Architecture

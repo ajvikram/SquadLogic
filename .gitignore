@@ -44,3 +44,6 @@ tmp/
 *.log
 .history/
 build/darwin/Info.plist
+
+# Medium article assets
+article/
