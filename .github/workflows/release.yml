@@ -9,10 +9,10 @@ permissions:
   contents: write  # Needed to create releases
 
 jobs:
-  # ─── macOS ARM64 (Apple Silicon) ───────────────────────────────────
-  build-macos-arm64:
-    name: macOS (Apple Silicon)
-    runs-on: macos-latest       # Apple Silicon runner
+  # ─── macOS (both architectures from one runner) ────────────────────
+  build-macos:
+    name: macOS (Universal)
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -28,57 +28,37 @@ jobs:
       - name: Install Wails
         run: go install github.com/wailsapp/wails/v2/cmd/wails@latest
 
-      - name: Build
+      - name: Build ARM64 (Apple Silicon)
         run: wails build -clean -platform darwin/arm64
 
-      - name: Package
+      - name: Package ARM64
         run: |
           cd build/bin
-          # If .app bundle exists, create a zip of it
-          if [ -d "*.app" ] || ls *.app 1>/dev/null 2>&1; then
+          if ls *.app 1>/dev/null 2>&1; then
             APP_NAME=$(ls -d *.app | head -1)
             zip -r "SquadLogic-macOS-arm64.zip" "$APP_NAME"
           else
-            # Fallback: zip the binary
             zip -r "SquadLogic-macOS-arm64.zip" ./*
+          fi
+
+      - name: Build AMD64 (Intel)
+        run: wails build -clean -platform darwin/amd64
+
+      - name: Package AMD64
+        run: |
+          cd build/bin
+          if ls *.app 1>/dev/null 2>&1; then
+            APP_NAME=$(ls -d *.app | head -1)
+            # Remove the arm64 zip before creating the x64 zip
+            zip -r "SquadLogic-macOS-x64.zip" "$APP_NAME"
+          else
+            zip -r "SquadLogic-macOS-x64.zip" ./* -x "*.zip"
           fi
 
       - uses: actions/upload-artifact@v4
         with:
           name: SquadLogic-macOS-arm64
           path: build/bin/SquadLogic-macOS-arm64.zip
-
-  # ─── macOS x64 (Intel) ────────────────────────────────────────────
-  build-macos-x64:
-    name: macOS (Intel)
-    runs-on: macos-13           # Intel runner
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.24'
-          cache: true
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
-      - name: Install Wails
-        run: go install github.com/wailsapp/wails/v2/cmd/wails@latest
-
-      - name: Build
-        run: wails build -clean -platform darwin/amd64
-
-      - name: Package
-        run: |
-          cd build/bin
-          if ls *.app 1>/dev/null 2>&1; then
-            APP_NAME=$(ls -d *.app | head -1)
-            zip -r "SquadLogic-macOS-x64.zip" "$APP_NAME"
-          else
-            zip -r "SquadLogic-macOS-x64.zip" ./*
-          fi
 
       - uses: actions/upload-artifact@v4
         with:
@@ -155,7 +135,7 @@ jobs:
   # ─── Create GitHub Release ────────────────────────────────────────
   release:
     name: Create Release
-    needs: [build-macos-arm64, build-macos-x64, build-windows, build-linux]
+    needs: [build-macos, build-windows, build-linux]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
