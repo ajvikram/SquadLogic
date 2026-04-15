@@ -1,0 +1,214 @@
+## 1. Credentials, Certificates & OIDC
+
+This is a first-class concern, not an afterthought. We need a **SecureVault** subsystem.
+
+### SecureVault Design
+
+```
+SecureVault
+├── CredentialStore       → Encrypted at-rest storage for secrets
+├── CertManager           → TLS cert loading, rotation, mTLS support
+├── OIDCProvider          → Token acquisition, refresh, multi-provider
+└── AuthMiddleware        → Injects credentials into agent requests
+```
+
+### CredentialStore
+
+| Feature | Detail |
+|---|---|
+| **Storage** | Encrypted file on disk (`~/.squadlogic/vault/`) using AES-256-GCM, master key derived from OS keychain (macOS Keychain / Linux secret-service / Windows Credential Manager) via `zalando/go-keyring` |
+| **Entries** | Named credential sets: `staging-db`, `prod-k8s`, `jira-api`, `openai`, `github-pat` |
+| **Types** | `api_key`, `username_password`, `token`, `certificate`, `kubeconfig`, `connection_string` |
+| **Scoping** | Credentials are tagged to environments (`staging`, `prod`) — agents only get credentials for the active investigation's target environment |
+| **UI** | Desktop UI has a Credential Manager panel — add/edit/delete, never displays secret values, copy-to-clipboard only |
+
+### CertManager
+
+| Feature | Detail |
+|---|---|
+| **TLS Client Certs** | Load PEM/PKCS12 for mTLS connections (common in enterprise K8s, DB connections) |
+| **CA Bundles** | Custom CA trust for internal PKI (corporate proxies, internal services) |
+| **Rotation** | Watch cert files for changes, auto-reload without restart |
+| **Agent Integration** | OpsGuard uses certs for K8s API, DataTrace for DB TLS, TaskMaster for Jira behind corporate SSO |
+
+### OIDC Provider
+
+This is critical for enterprise environments where everything is behind SSO.
+
+```go
+type OIDCProvider interface {
+    // Get a valid token, refreshing if expired
+    GetToken(ctx context.Context, scope string) (*Token, error)
+    // Device code flow for desktop app (no browser redirect needed)
+    DeviceAuth(ctx context.Context) (*DeviceCode, error)
+    // PKCE flow for desktop (localhost redirect)
+    AuthCodePKCE(ctx context.Context) (*Token, error)
+}
+```
+
+| Flow | When Used |
+|---|---|
+| **Auth Code + PKCE** | Primary desktop flow — opens browser, redirects to `localhost:callback` |
+| **Device Code** | Fallback when browser isn't available (SSH sessions, CI) |
+| **Client Credentials** | Service-to-service (server mode / CI pipeline) |
+| **Token Exchange** | Federate between providers (e.g., Azure AD token → K8s token) |
+
+Supported providers: **Azure AD / Entra**, **Okta**, **Keycloak**, **Generic OIDC** (any compliant issuer).
+
+Library: `coreos/go-oidc` + `golang.org/x/oauth2`
+
+### Utility Layer
+
+```
+Utilities
+├── HTTPClient         → Shared client with auto-auth injection, retry, TLS config
+├── TokenCache         → In-memory + disk token cache with TTL-aware refresh
+├── SecretResolver     → Resolves {{vault:staging-db}} references in skill configs
+├── AuditLog           → Logs every credential access (who, when, what, which agent)
+└── EnvResolver        → Maps environment names → credential sets automatically
+```
+
+The **SecretResolver** is key for skills. A skill manifest can reference credentials without containing them:
+
+```yaml
+inputs:
+  - name: db_connection
+    type: secret
+    ref: "vault:staging-db"    # resolved at runtime from SecureVault
+```
+
+---
+
+## 2. Additional Agents
+
+Looking at the full QA/DevOps lifecycle, here are agents that fill real gaps:
+
+### Definite Adds
+
+#### Agent: **EnvManager**
+**Why**: Before any test runs, you need to know the environment is healthy. Currently no agent owns this.
+
+| Aspect | Detail |
+|---|---|
+| **Purpose** | Environment provisioning, health checks, and teardown |
+| **Capabilities** | Spin up ephemeral test environments (Docker Compose, K8s namespaces), run readiness probes, seed test data, tear down after investigation |
+| **Library** | Docker SDK (`docker/docker/client`), `client-go` for namespace management |
+| **Example** | Before TestRunner runs, EnvManager confirms staging is reachable, services are healthy, DB is seeded |
+
+#### Agent: **APIProbe**
+**Why**: TestRunner is browser-only. Many failures are API-level — 500s, timeouts, auth failures. You need an agent that hits APIs directly.
+
+| Aspect | Detail |
+|---|---|
+| **Purpose** | REST/gRPC/GraphQL API testing and validation |
+| **Capabilities** | Send HTTP requests with auth, validate response schema (JSON Schema), check status codes, measure latency, chain requests (get token → call API) |
+| **Library** | `net/http`, `google.golang.org/grpc`, schema validation with `santhosh-tekuri/jsonschema` |
+| **Example** | UI test passes but data is wrong → APIProbe directly calls the backend API to isolate frontend vs backend issue |
+
+#### Agent: **MetricsCollector**
+**Why**: When OpsGuard finds a pod is crashing, you need to know *why* — was it OOM? CPU spike? Disk full? Metrics answer this.
+
+| Aspect | Detail |
+|---|---|
+| **Purpose** | Collect and correlate infrastructure/application metrics around failure windows |
+| **Capabilities** | Query Prometheus/Grafana for CPU/memory/disk/network, correlate metric spikes with test failure timestamps, embed metric snapshots in reports |
+| **Library** | Prometheus HTTP API (`prometheus/client_golang`), Grafana API via `reqwest` |
+| **Example** | Test failed at 14:32 → MetricsCollector pulls CPU/memory graphs for the service from 14:25-14:40 → attaches to Jira ticket |
+
+#### Agent: **SecurityScanner**
+**Why**: If you're already testing, catching security issues in the same pipeline is high-value, low-cost.
+
+| Aspect | Detail |
+|---|---|
+| **Purpose** | Basic security checks during test execution |
+| **Capabilities** | Check for exposed secrets in responses, validate CORS/CSP headers, detect mixed content, verify TLS configuration, check auth token handling (no tokens in URLs) |
+| **Library** | Custom HTTP checks, `net/http` header inspection |
+| **Example** | After login test, SecurityScanner verifies JWT isn't in URL params, CORS is restrictive, CSP header exists |
+
+### Nice-to-Have (Phase 2+)
+
+#### Agent: **DiffAnalyzer**
+**Purpose**: When a test that *was passing* now fails, this agent pulls the recent git diff (or deployment diff) to pinpoint what changed.
+**Library**: `go-git`
+
+#### Agent: **NotifyAgent**
+**Purpose**: Send investigation results to Slack, Teams, email, PagerDuty — not just Jira.
+**Library**: Webhook-based, `slack-go/slack`
+
+#### Agent: **PerformanceProfiler**
+**Purpose**: Run load tests (k6, vegeta) and profile response times during test execution.
+**Library**: Embed `tsenart/vegeta` as a library
+
+---
+
+## Revised Full Architecture
+
+```
+SquadLogic
+├── Core Engine
+│   ├── Supervisor
+│   ├── JobQueue / ResultBus
+│   ├── StateManager
+│   └── ArtifactRegistry
+│
+├── Security Layer (NEW)
+│   ├── SecureVault (CredentialStore)
+│   ├── CertManager
+│   ├── OIDCProvider (Azure AD, Okta, Keycloak, Generic)
+│   ├── TokenCache
+│   ├── SecretResolver
+│   └── AuditLog
+│
+├── Agents (Original)
+│   ├── TestRunner         (Playwright - UI tests)
+│   ├── OpsGuard           (K8s - logs & state)
+│   ├── DataTrace          (SQL - DB verification)
+│   ├── TaskMaster         (Jira/GitHub - reporting)
+│   └── SkillBuilder       (Meta-agent - creates skills)
+│
+├── Agents (New)
+│   ├── EnvManager         (Environment health & lifecycle)
+│   ├── APIProbe           (REST/gRPC/GraphQL testing)
+│   ├── MetricsCollector   (Prometheus/Grafana metrics)
+│   └── SecurityScanner    (Security validation)
+│
+├── Skills Platform
+│   ├── SkillRegistry
+│   ├── SkillExecutor
+│   └── SkillValidator
+│
+├── Utilities
+│   ├── HTTPClient (auth-injecting, TLS-aware)
+│   ├── EnvResolver
+│   └── AuditLog
+│
+├── Desktop UI (Wails v2)
+│   ├── Investigation Dashboard
+│   ├── Skill Browser / Editor / Builder Chat
+│   ├── Credential Manager (NEW)
+│   ├── Environment Manager (NEW)
+│   └── Artifact Viewer
+│
+└── Modes
+    ├── CLI (--cli)
+    ├── Desktop (default)
+    └── Server (--server, gRPC)
+```
+
+---
+
+## Build Priority Recommendation
+
+| Phase | What | Why |
+|---|---|---|
+| **1** | Core + SecureVault + Config | Nothing works without the foundation and credential management |
+| **2** | Supervisor + LLM | The brain — even with mock agents, validates the whole flow |
+| **3** | Desktop UI shell + Credential Manager UI | Users need to configure before they can test |
+| **4** | TestRunner + APIProbe | The primary test agents |
+| **5** | OpsGuard + EnvManager | Reactive investigation chain |
+| **6** | Skills Platform + SkillBuilder | Self-service layer |
+| **7** | DataTrace + MetricsCollector + SecurityScanner | Deep investigation agents |
+| **8** | TaskMaster + NotifyAgent | Reporting & notifications |
+| **9** | CLI + Server mode + Docker | Multi-mode deployment |
+
+---

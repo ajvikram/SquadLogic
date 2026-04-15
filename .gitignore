@@ -1,0 +1,46 @@
+# Wails build output
+build/bin/
+# Windows Executables
+*.exe
+# macOS App bundle
+*.app/
+# Default binary name
+squadlogic
+
+# Node.js / Frontend
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/.svelte-kit/
+npm-debug.log
+yarn-error.log
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Go
+vendor/
+*.test
+
+# IDE / Editor
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Temporary files
+tmp/
+*.log
+.history/
+build/darwin/Info.plist

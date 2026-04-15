@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+    <title>SquadLogic</title>
+    <style>
+      /* Critical: Force visible scrollbars before JS loads.
+         Works on both WebKit (macOS) and Chromium/WebView2 (Windows).
+         Do NOT use scrollbar-color — it disables ::-webkit-scrollbar in Chromium 121+. */
+      ::-webkit-scrollbar { width: 12px !important; height: 12px !important; background: #0f172a !important; }
+      ::-webkit-scrollbar-track { background: #162032 !important; border: 1px solid #1e293b !important; border-radius: 6px !important; }
+      ::-webkit-scrollbar-thumb { background: #5b7094 !important; border-radius: 6px !important; border: 2px solid #162032 !important; min-height: 40px !important; }
+      ::-webkit-scrollbar-thumb:hover { background: #7d9dc0 !important; }
+    </style>
+</head>
+<body>
+<div id="app"></div>
+<script src="./src/main.ts" type="module"></script>
+</body>
+</html>
