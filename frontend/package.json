@@ -10,16 +10,16 @@
     "check": "svelte-check --tsconfig ./tsconfig.json"
   },
   "devDependencies": {
-    "@sveltejs/vite-plugin-svelte": "^1.0.1",
+    "@sveltejs/vite-plugin-svelte": "^7.1.2",
     "@tsconfig/svelte": "^3.0.0",
     "@types/d3": "^7.4.3",
     "@types/dagre": "^0.7.54",
-    "svelte": "^3.49.0",
-    "svelte-check": "^2.8.0",
-    "svelte-preprocess": "^4.10.7",
+    "svelte": "^5.55.7",
+    "svelte-check": "^4.4.8",
+    "svelte-preprocess": "^6.0.3",
     "tslib": "^2.4.0",
     "typescript": "^4.6.4",
-    "vite": "^3.0.7"
+    "vite": "^8.0.13"
   },
   "dependencies": {
     "d3": "^7.9.0",
